@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="Собери идею программы из простых блоков и получи детальный промпт для нейронки. Без технических терминов."
+    />
+    <meta name="color-scheme" content="light" />
+    <!-- «бумага» из дизайн-токенов (src/index.css): вкладка браузера согласована с фоном приложения -->
+    <meta name="theme-color" content="#fafaf9" />
+    <script>
+      (() => {
+        let theme = 'light';
+        try {
+          const persisted = JSON.parse(localStorage.getItem('archcanvas-v1') || 'null');
+          const savedTheme = persisted?.state?.theme;
+          if (savedTheme === 'dark' || savedTheme === 'system') theme = savedTheme;
+          else if (savedTheme === 'light') theme = 'light';
+        } catch {}
+
+        let isDark = theme === 'dark';
+        if (theme === 'system') {
+          try {
+            isDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+          } catch {}
+        }
+
+        const effectiveTheme = isDark ? 'dark' : 'light';
+        const root = document.documentElement;
+        root.dataset.theme = effectiveTheme;
+        root.style.colorScheme = effectiveTheme;
+        document.querySelector('meta[name="color-scheme"]')?.setAttribute('content', effectiveTheme);
+        document.querySelector('meta[name="theme-color"]')?.setAttribute(
+          'content',
+          isDark ? '#18181b' : '#fafaf9',
+        );
+      })();
+    </script>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>ArchCanvas — собери идею, получи промпт</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

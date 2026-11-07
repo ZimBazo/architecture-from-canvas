@@ -1,0 +1,448 @@
+@import 'tailwindcss';
+
+/* ==== Дизайн-токены («чертёжный стол») — docs/audits/02-ai-slop-design.md, раздел «Предлагаемое дизайн-направление» ====
+   Цветовые роли, радиусы, тени и шрифт определяются здесь один раз; сырые hex и классы-дубли в компонентах запрещены.
+   var() даёт запасной v3-hex на случай, если переменная дефолтной темы Tailwind не попала в сборку. */
+@theme {
+  /* Нейтральная шкала = zinc (чертило), бумага */
+  --color-paper: #fafaf9; /* фон приложения/холста — тёплый белый */
+  --color-surface: #ffffff; /* карточки, панели */
+  --color-ink: var(--color-zinc-800, #27272a); /* основной текст */
+  --color-ink-muted: var(--color-zinc-600, #52525b); /* вторичный текст (min по контрасту) */
+  --color-ink-faint: var(--color-zinc-500, #71717a); /* мета-текст (на белом ≥4.5:1) */
+
+  /* Основной акцент: графитовая основа и ясный синий для действий/выделения. */
+  --color-primary: var(--color-blue-600, #2563eb);
+  --color-primary-hover: var(--color-blue-700, #1d4ed8);
+  --color-ring: var(--color-blue-600, #2563eb);
+
+  /* Режим фичи — единственный функциональный жёлтый */
+  --color-feature: var(--color-amber-700, #b45309);
+  --color-feature-soft: var(--color-amber-50, #fffbeb);
+
+  /* Радиусы: ровно три роли (контролы / поверхности / чипы-точки) */
+  --radius-control: 0.5rem;
+  --radius-card: 0.75rem;
+  --radius-chip: 9999px;
+
+  /* Тени: только для плавающих слоёв */
+  --shadow-node: 0 1px 2px rgb(0 0 0 / 0.06), 0 2px 6px rgb(24 24 27 / 0.08);
+  --shadow-overlay: 0 10px 40px rgb(24 24 27 / 0.18);
+
+  /* Шрифт: системный стек зафиксирован токеном (аудит 02, P3 — «не Inter-слоп, но и не выбор»);
+     моно — для промпта в PromptModal. */
+  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    margin: 0;
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    /* «Бумага» чертёжного стола: тёплый белый вместо нейтрального серого (аудит 02, направление) */
+    background: var(--color-paper, #fafaf9);
+    color: var(--color-ink, #27272a);
+  }
+
+  /* Видимый клавиатурный фокус везде по умолчанию (WCAG 2.4.7 / 1.4.11).
+     :where() — нулевая специфичность: локальные утилиты (например, outline-none)
+     при необходимости могут переопределить это правило точечно. */
+  :where(button, a, input, select, textarea, [tabindex]):focus-visible {
+    outline: 2px solid var(--color-ring, #4f46e5);
+    outline-offset: 2px;
+  }
+}
+
+/* Точки-коннекторы на карточках. Осознанно ВНЕ слоёв: стили React Flow
+   (@xyflow/react/style.css) нелоуерены и всегда побеждают слоёвые правила,
+   поэтому переопределение тоже должно быть нелоуерным (идёт после их import).
+   Аудит 03 P1 (WCAG 2.5.8 / 1.4.11): хэндл — главная цель холста — увеличен до 16×16
+   (с рамкой 20×20), фон zinc-500 #71717a = 4.8:1 на белом (было zinc-400 ≈ 2.56:1);
+   ::after с отрицательным отступом доводит реальную зону клика до ≥ 26×26px. */
+.react-flow__handle {
+  width: 16px;
+  height: 16px;
+  border: 2px solid #fff;
+  background: var(--color-zinc-500, #71717a);
+}
+.react-flow__handle::after {
+  content: '';
+  position: absolute;
+  inset: -5px;
+  border-radius: 9999px;
+}
+.react-flow__handle:hover {
+  background: var(--color-blue-500, #3b82f6);
+}
+
+/* Режим «клик по хэндлу → клик по блоку» (альтернатива перетаскиванию, WCAG 2.5.7):
+   курсор-прицел на всех нодах, пока соединение не завершено. */
+.react-flow.is-connecting .react-flow__node {
+  cursor: crosshair;
+}
+
+/* ==== Темизация React Flow (аудит 02, «Холст»: инструмент обязан иметь собственную тему,
+   а не дефолтный вид библиотеки). Переопределяем немодифицированные --xy-* переменные —
+   в style.css они используются как var(--xy-<name>, var(--xy-<name>-default)).
+   Холст = бумага + мягкая миллиметровка, чернильные рёбра, индиго только для выделения. ==== */
+.react-flow {
+  /* фон и «миллиметровка»: точки zinc-300 на бумаге — заметно мягче дефолта #91919a */
+  --xy-background-color: var(--color-paper, #fafaf9);
+  --xy-background-pattern-color: var(--color-zinc-300, #d4d4d8);
+
+  /* рёбра — главное содержимое «архитектуры»: zinc-500 (4.8:1, WCAG 1.4.11) вместо дефолтного
+     #b1b1b7 ≈ 1.4:1; выделенное ребро — единственный индиго на холсте (цвет «действия») */
+  --xy-edge-stroke: var(--color-ink-faint, #71717a);
+  --xy-edge-stroke-width: 1.75;
+  --xy-edge-stroke-selected: var(--color-primary, #4f46e5);
+  --xy-connectionline-stroke: var(--color-ink-faint, #71717a);
+  --xy-connectionline-stroke-width: 1.75;
+
+  /* мини-карта: поверхность zinc-50, маска «бумагой», белая обводка нод — согласована с палитрой */
+  --xy-minimap-background-color: var(--color-zinc-50, #fafafa);
+  --xy-minimap-mask-background-color: rgb(250 250 249 / 0.7);
+  --xy-minimap-node-stroke-color: var(--color-surface, #ffffff);
+
+  /* контролы: поверхность карточки, граница zinc-200, чернильные значки, тень плавающего слоя */
+  --xy-controls-button-background-color: var(--color-surface, #ffffff);
+  --xy-controls-button-background-color-hover: var(--color-zinc-50, #fafafa);
+  --xy-controls-button-color: var(--color-ink-muted, #52525b);
+  --xy-controls-button-color-hover: var(--color-ink, #27272a);
+  --xy-controls-button-border-color: var(--color-zinc-200, #e4e4e7);
+  --xy-controls-box-shadow: var(--shadow-node);
+}
+
+/* Подпись связи (Link.label): контраст чернилами, кегль шкалы (дефолт 10px вне шкалы).
+   Обёртка подписи уже pointer-events: all — подпись кликабельна, как само ребро. */
+.react-flow__edge-text {
+  font-size: 12px;
+  fill: var(--color-ink-muted, #52525b);
+}
+.react-flow__edge-textbg {
+  fill: var(--color-surface, #ffffff);
+  fill-opacity: 0.9;
+}
+
+/* Мини-карта — оформленная поверхность, а не «дефолтная плитка»: радиус карточки,
+   граница zinc-200, без тени (плавает рядом с контролами, у которых тень уже есть). */
+.react-flow__minimap {
+  border: 1px solid var(--color-zinc-200, #e4e4e7);
+  border-radius: var(--radius-card, 0.75rem);
+}
+.react-flow__minimap-svg {
+  border-radius: inherit;
+}
+
+/* ==== Появление новых слоёв (аудит 03, P3): лёгкие 150мс-анимации, отключаемые
+   системной настройкой «уменьшить движение» (guard в конце файла) ==== */
+@keyframes modal-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes overlay-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 8px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+@keyframes sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes node-in {
+  from {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* Классы-обёртки над keyframes. toast-in двигает элемент, уже отцентрированный
+   через -translate-x-1/2, поэтому transform в keyframes содержит сдвиг. */
+.animate-modal-in {
+  animation: modal-in 150ms ease-out;
+}
+.animate-overlay-in {
+  animation: overlay-in 150ms ease-out;
+}
+.animate-toast-in {
+  animation: toast-in 150ms ease-out;
+}
+.animate-sheet-in {
+  animation: sheet-in 150ms ease-out;
+}
+.animate-node-in {
+  animation: node-in 180ms ease-out;
+}
+
+/* Системная настройка «уменьшить движение» — все анимации/переходы практически мгновенны
+   (WCAG 2.3.3 / prefers-reduced-motion, аудит 03, P3). */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Тёмная тема приложения. Цвета базовых Tailwind-утилит переопределены здесь,
+   чтобы уже существующие компоненты автоматически адаптировались к выбранной теме. */
+html[data-theme='dark'] {
+  color-scheme: dark;
+  --color-paper: #18181b;
+  --color-surface: #27272a;
+  --color-ink: #f4f4f5;
+  --color-ink-muted: #d4d4d8;
+  --color-ink-faint: #a1a1aa;
+  --color-feature: #fbbf24;
+  --color-feature-soft: #422006;
+  --color-ring: #93c5fd;
+  --xy-minimap-background-color: #27272a;
+  --xy-minimap-mask-background-color: rgb(24 24 27 / 0.72);
+  --xy-controls-button-background-color: #27272a;
+  --xy-controls-button-background-color-hover: #3f3f46;
+  --xy-controls-button-color: #d4d4d8;
+  --xy-controls-button-color-hover: #f4f4f5;
+  --xy-controls-button-border-color: #52525b;
+}
+
+html[data-theme='dark'] body,
+html[data-theme='dark'] .bg-zinc-50 {
+  background-color: #18181b;
+}
+html[data-theme='dark'] .bg-white {
+  background-color: #27272a;
+}
+html[data-theme='dark'] .bg-zinc-100 {
+  background-color: #3f3f46;
+}
+html[data-theme='dark'] .bg-zinc-200 {
+  background-color: #52525b;
+}
+html[data-theme='dark'] .text-zinc-900 {
+  color: #f4f4f5;
+}
+html[data-theme='dark'] .text-zinc-800 {
+  color: #e4e4e7;
+}
+html[data-theme='dark'] .text-zinc-700,
+html[data-theme='dark'] .text-zinc-600 {
+  color: #d4d4d8;
+}
+html[data-theme='dark'] .text-zinc-500,
+html[data-theme='dark'] .text-zinc-400 {
+  color: #a1a1aa;
+}
+html[data-theme='dark'] .border-zinc-100,
+html[data-theme='dark'] .border-zinc-200 {
+  border-color: #3f3f46;
+}
+html[data-theme='dark'] .border-zinc-300 {
+  border-color: #52525b;
+}
+html[data-theme='dark'] .border-zinc-400 {
+  border-color: #71717a;
+}
+html[data-theme='dark'] .bg-blue-50 {
+  background-color: #172554;
+}
+html[data-theme='dark'] .text-blue-700 {
+  color: #bfdbfe;
+}
+html[data-theme='dark'] .border-blue-600 {
+  border-color: #93c5fd;
+}
+html[data-theme='dark'] [class~='ring-blue-600/30'] {
+  --tw-ring-color: rgb(147 197 253 / 0.3);
+}
+html[data-theme='dark'] .placeholder-zinc-500::placeholder {
+  color: #a1a1aa;
+}
+html[data-theme='dark'] .border-zinc-800 {
+  border-color: #d4d4d8;
+}
+html[data-theme='dark'] .border-zinc-500 {
+  border-color: #71717a;
+}
+html[data-theme='dark'] .bg-zinc-900\/40 {
+  background-color: rgb(9 9 11 / 0.72);
+}
+
+/* Семантические цветовые поверхности: блоки, статусы и предупреждения. */
+html[data-theme='dark'] .bg-blue-50 { background-color: #172554; }
+html[data-theme='dark'] .bg-blue-100 { background-color: #1e3a8a; }
+html[data-theme='dark'] .text-blue-700 { color: #bfdbfe; }
+html[data-theme='dark'] .border-blue-400 { border-color: #60a5fa; }
+html[data-theme='dark'] .bg-amber-50,
+html[data-theme='dark'] .bg-feature-soft { background-color: #422006; }
+html[data-theme='dark'] .bg-amber-100 { background-color: #713f12; }
+html[data-theme='dark'] .text-amber-700 { color: #fcd34d; }
+html[data-theme='dark'] .text-amber-800 { color: #fde68a; }
+html[data-theme='dark'] .border-amber-200 { border-color: #92400e; }
+html[data-theme='dark'] .border-amber-300 { border-color: #a16207; }
+html[data-theme='dark'] .border-amber-400 { border-color: #d97706; }
+html[data-theme='dark'] .bg-teal-50 { background-color: #042f2e; }
+html[data-theme='dark'] .bg-teal-100 { background-color: #134e4a; }
+html[data-theme='dark'] .text-teal-700 { color: #99f6e4; }
+html[data-theme='dark'] .border-teal-400 { border-color: #2dd4bf; }
+html[data-theme='dark'] .bg-emerald-50 { background-color: #022c22; }
+html[data-theme='dark'] .bg-emerald-100 { background-color: #064e3b; }
+html[data-theme='dark'] .text-emerald-700 { color: #6ee7b7; }
+html[data-theme='dark'] .border-emerald-400 { border-color: #34d399; }
+html[data-theme='dark'] .bg-violet-50 { background-color: #2e1065; }
+html[data-theme='dark'] .bg-violet-100 { background-color: #4c1d95; }
+html[data-theme='dark'] .text-violet-400 { color: #c4b5fd; }
+html[data-theme='dark'] .text-violet-700 { color: #c4b5fd; }
+html[data-theme='dark'] .text-violet-800 { color: #ddd6fe; }
+html[data-theme='dark'] .border-violet-200 { border-color: #6d28d9; }
+html[data-theme='dark'] .border-violet-300 { border-color: #7c3aed; }
+html[data-theme='dark'] .border-violet-400 { border-color: #a78bfa; }
+html[data-theme='dark'] .bg-red-50 { background-color: #450a0a; }
+html[data-theme='dark'] .bg-red-100 { background-color: #7f1d1d; }
+html[data-theme='dark'] .text-red-700 { color: #fca5a5; }
+html[data-theme='dark'] .text-red-600 { color: #fca5a5; }
+html[data-theme='dark'] .border-red-200 { border-color: #991b1b; }
+
+/* Состояния наведения тоже используют контрастную поверхность в тёмном режиме. */
+html[data-theme='dark'] [class~='hover:bg-zinc-50']:hover { background-color: #3f3f46; }
+html[data-theme='dark'] [class~='hover:bg-zinc-100']:hover { background-color: #52525b; }
+html[data-theme='dark'] [class~='hover:bg-zinc-200']:hover { background-color: #52525b; }
+html[data-theme='dark'] [class~='hover:text-zinc-700']:hover,
+html[data-theme='dark'] [class~='hover:text-zinc-600']:hover { color: #f4f4f5; }
+html[data-theme='dark'] [class~='hover:text-zinc-900']:hover { color: #fff; }
+html[data-theme='dark'] [class~='hover:border-zinc-400']:hover { border-color: #a1a1aa; }
+html[data-theme='dark'] [class~='hover:bg-red-50']:hover { background-color: #450a0a; }
+html[data-theme='dark'] [class~='hover:bg-red-100']:hover { background-color: #7f1d1d; }
+html[data-theme='dark'] [class~='hover:text-red-700']:hover,
+html[data-theme='dark'] [class~='hover:text-red-600']:hover { color: #fecaca; }
+html[data-theme='dark'] [class~='hover:bg-amber-100']:hover { background-color: #713f12; }
+html[data-theme='dark'] [class~='hover:bg-amber-50']:hover { background-color: #713f12; }
+html[data-theme='dark'] [class~='hover:bg-violet-50']:hover { background-color: #4c1d95; }
+
+html[data-theme='dark'] .react-flow__handle {
+  border-color: #27272a;
+}
+
+/* Theme-specific fixes from the dark-mode contrast audit. Keep these scoped to dark mode
+   so existing light-theme surfaces and states remain unchanged. */
+html[data-theme='dark'] :where(input, select, textarea):focus {
+  --tw-ring-color: rgb(147 197 253 / 0.75);
+}
+html[data-theme='dark'] :where(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline-color: var(--color-ring, #93c5fd);
+}
+
+/* React Flow sets these variables on its own root, which takes precedence over values
+   inherited from html. Override them locally so the minimap, pattern, and controls follow
+   the dark palette as well. */
+html[data-theme='dark'] .react-flow {
+  --xy-background-color: #18181b;
+  --xy-background-pattern-color: #52525b;
+  --xy-edge-stroke: #a1a1aa;
+  --xy-edge-stroke-selected: #93c5fd;
+  --xy-connectionline-stroke: #a1a1aa;
+  --xy-minimap-background-color: #27272a;
+  --xy-minimap-mask-background-color: rgb(24 24 27 / 0.72);
+  --xy-minimap-node-stroke-color: #d4d4d8;
+  --xy-controls-button-background-color: #27272a;
+  --xy-controls-button-background-color-hover: #3f3f46;
+  --xy-controls-button-color: #d4d4d8;
+  --xy-controls-button-color-hover: #f4f4f5;
+  --xy-controls-button-border-color: #52525b;
+  --xy-controls-box-shadow: 0 1px 2px rgb(0 0 0 / 0.35), 0 2px 6px rgb(0 0 0 / 0.3);
+}
+
+/* Feature CTA: use a deeper amber against white text in dark mode instead of the
+   bright feature token, which does not provide sufficient contrast. */
+html[data-theme='dark'] .theme-feature-cta,
+html[data-theme='dark'] .bg-feature {
+  background-color: #92400e;
+  color: #fff;
+}
+html[data-theme='dark'] .theme-feature-cta:hover,
+html[data-theme='dark'] .bg-feature:hover {
+  background-color: #78350f;
+}
+
+/* Canvas overlays retain their translucency but use dark surfaces, not white glass. */
+html[data-theme='dark'] .theme-canvas-ghost,
+html[data-theme='dark'] [class~='bg-white/70'] {
+  background-color: rgb(39 39 42 / 0.82);
+  border-color: #71717a;
+}
+html[data-theme='dark'] .theme-canvas-empty,
+html[data-theme='dark'] [class~='bg-white/90'] {
+  background-color: rgb(39 39 42 / 0.96);
+  border-color: #52525b;
+}
+
+/* Keep links and selected nodes legible in the dark blue accent palette. */
+html[data-theme='dark'] .theme-project-link:hover,
+html[data-theme='dark'] .group:hover [class~='group-hover:text-blue-700'] {
+  color: #93c5fd;
+}
+html[data-theme='dark'] .theme-node-selected-ring {
+  border-color: #d4d4d8;
+  box-shadow: 0 0 0 2px #a1a1aa;
+}
+html[data-theme='dark'] .peer:checked ~ .theme-checkbox {
+  border-color: #a5b4fc;
+  background-color: #6366f1;
+}
+html[data-theme='dark'] .peer:focus-visible ~ .theme-checkbox {
+  outline-color: #a5b4fc;
+}
+
+/* Toasts need separation from the page surface in dark mode. */
+html[data-theme='dark'] .theme-toast,
+html[data-theme='dark'] .bg-zinc-900 {
+  background-color: #3f3f46;
+  color: #fafafa;
+  border: 1px solid #52525b;
+}
+
+/* Platform carousel dots use the same dark zinc mapping as their existing utility classes;
+   leave the active primary dot unchanged. */
+html[data-theme='dark'] .theme-carousel-dot:not([class~='bg-primary']),
+html[data-theme='dark'] .bg-zinc-300 {
+  background-color: #52525b;
+}
+html[data-theme='dark'] .theme-carousel-dot:not([class~='bg-primary']):hover,
+html[data-theme='dark'] [class~='hover:bg-zinc-400']:hover {
+  background-color: #71717a;
+}
